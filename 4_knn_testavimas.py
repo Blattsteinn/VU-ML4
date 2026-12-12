@@ -68,8 +68,7 @@ def class_table(y_test, y_pred, roc, pr):
     return table
 
 
-def plot_curves(curves, title, xlabel, ylabel, filename, diagonal):
-    fig, ax = plt.subplots(figsize=(7, 6))
+def draw_curves(ax, curves, title, xlabel, ylabel, diagonal):
     for class_name, (x, y, area) in curves.items():
         ax.plot(x, y, label=f"{class_name} (AUC = {area:.3f})".replace(".", ","))
     if diagonal:
@@ -79,11 +78,16 @@ def plot_curves(curves, title, xlabel, ylabel, filename, diagonal):
     ax.set_ylabel(ylabel)
     ax.legend(title="Klasė")
     ax.grid(alpha=0.3)
+
+
+def plot_roc_pr(roc, pr):
+    fig, (ax_roc, ax_pr) = plt.subplots(1, 2, figsize=(13, 6))
+    draw_curves(ax_roc, roc, "ROC kreivės", "Klaidingai teigiamų dalis (FPR)", "Jautrumas (TPR)", True)
+    draw_curves(ax_pr, pr, "PR kreivės", "Jautrumas (recall)", "Preciziškumas (precision)", False)
+    fig.suptitle("kNN ROC ir PR kreivės testavimo imtyje (viena prieš likusias)")
     fig.tight_layout()
-    fig.savefig(IMG_DIR / filename, dpi=150)
+    fig.savefig(IMG_DIR / "4_knn_roc_pr.png", dpi=150)
     plt.close(fig)
-
-
 
 def plot_confusion_matrix(y_test, y_pred, classes):
     fig, ax = plt.subplots(figsize=(7, 6))
@@ -118,10 +122,7 @@ def main():
     print("Klasiu rodikliai ir plotai po kreivemis:")
     print(table.round(3).to_string())
 
-    plot_curves(roc, "kNN ROC kreivės testavimo imtyje (viena prieš likusias)",
-                "Klaidingai teigiamų dalis (FPR)", "Jautrumas (TPR)", "4_knn_roc.png", True)
-    plot_curves(pr, "kNN PR kreivės testavimo imtyje (viena prieš likusias)",
-                "Jautrumas (recall)", "Preciziškumas (precision)", "4_knn_pr.png", False)
+    plot_roc_pr(roc, pr)
     plot_confusion_matrix(y_test, y_pred, model.classes_)
 
 
