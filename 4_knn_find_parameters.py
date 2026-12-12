@@ -2,7 +2,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, f1_score
 from sklearn.model_selection import GridSearchCV, cross_val_score
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
@@ -11,7 +10,8 @@ from sklearn.preprocessing import RobustScaler
 from common import IMG_DIR, REZ_DIR, load_cv, load_split
 
 SCORING = "f1_macro"
-K_VALUES = list(range(1, 32, 2))
+TOP_N = 10
+K_VALUES = list(range(1, 32, 1))
 PARAM_GRID = {
     "knn__n_neighbors": K_VALUES,
     "knn__weights": ["uniform", "distance"],
@@ -74,6 +74,11 @@ def save_cv_scores(default_scores, best_scores):
     table.to_csv(REZ_DIR / "4_knn_cv.csv", index=False)
 
 
+def save_search_results(results):
+    results.to_csv(REZ_DIR / "4_knn_paieska_visi.csv", index=False)
+    results.head(TOP_N).to_csv(REZ_DIR / "4_knn_paieska_top10.csv", index=False)
+
+
 def plot_macro_f1_by_k(results):
     fig, ax = plt.subplots(figsize=(8, 5))
     for (weights, metric), group in results.groupby(["weights", "metric"]):
@@ -91,23 +96,8 @@ def plot_macro_f1_by_k(results):
     plt.close(fig)
 
 
-def save_test_predictions(model, X_test, y_test, y_pred):
-    predictions = pd.DataFrame({"tikroji": y_test, "prognoze": y_pred}, index=X_test.index)
-    probabilities = model.predict_proba(X_test)
-    for column, class_name in enumerate(model.classes_):
-        predictions[f"p_{class_name}"] = probabilities[:, column]
-    predictions.to_csv(REZ_DIR / "4_knn_prognozes.csv")
-
-
-def print_test_metrics(y_test, y_pred):
-    print(f"Testavimo imtis: macro-F1 = {f1_score(y_test, y_pred, average='macro'):.3f}")
-    print(f"Testavimo imtis: tikslumas = {accuracy_score(y_test, y_pred):.3f}")
-    print(f"Testavimo imtis: balansuotas tikslumas = {balanced_accuracy_score(y_test, y_pred):.3f}")
-    print(classification_report(y_test, y_pred, digits=3))
-
-
 def main():
-    X_train, X_test, y_train, y_test = load_split()
+    X_train, _, y_train, _ = load_split()
 
     default_scores = evaluate_defaults(X_train, y_train)
     print_cv_summary("Numatytieji parametrai", default_scores)
@@ -119,16 +109,12 @@ def main():
     warn_if_best_k_on_boundary(search.best_params_)
 
     results = search_results_table(search)
-    results.to_csv(REZ_DIR / "4_knn_paieska.csv", index=False)
-    print("Geriausi 5 deriniai:")
-    print(results.head().to_string(index=False))
+    save_search_results(results)
+    print(f"Geriausi {TOP_N} deriniai:")
+    print(results.head(TOP_N).to_string(index=False))
 
     save_cv_scores(default_scores, best_scores)
     plot_macro_f1_by_k(results)
-
-    y_pred = search.predict(X_test)
-    save_test_predictions(search, X_test, y_test, y_pred)
-    print_test_metrics(y_test, y_pred)
 
 
 if __name__ == "__main__":
