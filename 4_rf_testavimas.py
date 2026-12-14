@@ -93,7 +93,7 @@ def plot_confusion_matrix(y_test, y_pred, classes):
     fig, ax = plt.subplots(figsize=(7, 6))
     ConfusionMatrixDisplay.from_predictions(y_test, y_pred, labels=classes, ax=ax,
                                             colorbar=False, xticks_rotation=45)
-    ax.set_title("Atsitiktinio miško sumaišymo matrica testavimo imtyje")
+    ax.set_title("Atsitiktinio miško klaidų matrica testavimo imtyje")
     ax.set_xlabel("Prognozuota klasė")
     ax.set_ylabel("Tikroji klasė")
     fig.tight_layout()
