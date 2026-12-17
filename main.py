@@ -1,5 +1,3 @@
-"""Lab scripts. Usage: python main.py all | <skyrius> | <skriptas> [...]"""
-
 # ======================================================================
 # common.py (shared constants and loaders, used by every script)
 # ======================================================================
@@ -542,6 +540,259 @@ def run_4_knn_testavimas():
     main()
 
 
+# 4_nb_parameters.py
+def run_4_nb_parameters():
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import pandas as pd
+    from sklearn.impute import SimpleImputer
+    from sklearn.model_selection import GridSearchCV, cross_val_score
+    from sklearn.naive_bayes import GaussianNB
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import RobustScaler
+
+
+    SCORING = "f1_macro"
+    TOP_N = 10
+    VAR_SMOOTHING_VALUES = np.logspace(-15, -3, 13)
+    PRIORS_VALUES = [None, [1 / 7] * 7]
+    PARAM_GRID = {
+        "nb__var_smoothing": VAR_SMOOTHING_VALUES,
+        "nb__priors": PRIORS_VALUES,
+    }
+
+
+    def build_pipeline():
+        return Pipeline([
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", RobustScaler()),
+            ("nb", GaussianNB()),
+        ])
+
+
+    def evaluate_defaults(X_train, y_train):
+        return cross_val_score(build_pipeline(), X_train, y_train, cv=load_cv(), scoring=SCORING)
+
+
+    def search_parameters(X_train, y_train):
+        search = GridSearchCV(build_pipeline(), PARAM_GRID, cv=load_cv(), scoring=SCORING)
+        search.fit(X_train, y_train)
+        return search
+
+
+    def best_fold_scores(search):
+        return np.array([
+            search.cv_results_[f"split{fold}_test_score"][search.best_index_]
+            for fold in range(search.n_splits_)
+        ])
+
+
+    def search_results_table(search):
+        results = search.cv_results_
+        table = pd.DataFrame({
+            "var_smoothing": results["param_nb__var_smoothing"].astype(float),
+            "priors": [
+                "None" if priors is None else "Vienodi (1/7)"
+                for priors in results["param_nb__priors"]
+            ],
+            "vidurkis": results["mean_test_score"],
+            "sn": results["std_test_score"],
+        })
+        return table.sort_values("vidurkis", ascending=False)
+
+
+    def print_cv_summary(name, scores):
+        print(f"{name}: macro-F1 = {scores.mean():.3f} +- {scores.std():.3f}")
+
+
+    def save_cv_scores(default_scores, best_scores):
+        table = pd.DataFrame({
+            "dalis": np.arange(1, len(default_scores) + 1),
+            "numatytieji": default_scores,
+            "parinkti": best_scores,
+        })
+        table.to_csv(REZ_DIR / "4_nb_cv.csv", index=False)
+
+
+    def save_search_results(results):
+        results.to_csv(REZ_DIR / "4_nb_paieska_visi.csv", index=False)
+        results.head(TOP_N).to_csv(REZ_DIR / "4_nb_paieska_top10.csv", index=False)
+
+
+    def plot_macro_f1_by_var_smoothing(results):
+        fig, ax = plt.subplots(figsize=(8, 5))
+        for priors, group in results.groupby("priors"):
+            ordered = group.sort_values("var_smoothing")
+            ax.errorbar(ordered["var_smoothing"], ordered["vidurkis"], yerr=ordered["sn"],
+                        marker="o", capsize=3, label=priors)
+        ax.set_xscale("log")
+        ax.set_title("Gaussian Naive Bayes macro-F1 pagal var_smoothing ir priors (5 dalių CV)")
+        ax.set_xlabel("var_smoothing")
+        ax.set_ylabel("macro-F1 vidurkis ± SN")
+        ax.set_xticks(VAR_SMOOTHING_VALUES)
+        ax.legend(title="Priors")
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(IMG_DIR / "4_nb_var_smoothing.png", dpi=150)
+        plt.close(fig)
+
+
+    def main():
+        X_train, _, y_train, _ = load_split()
+
+        default_scores = evaluate_defaults(X_train, y_train)
+        print_cv_summary("Numatytieji parametrai", default_scores)
+
+        search = search_parameters(X_train, y_train)
+        best_scores = best_fold_scores(search)
+        print(f"Parinkti parametrai: {search.best_params_}")
+        print_cv_summary("Parinkti parametrai", best_scores)
+
+        results = search_results_table(search)
+        save_search_results(results)
+        print(f"Geriausi {TOP_N} deriniai:")
+        print(results.head(TOP_N).to_string(index=False))
+
+        save_cv_scores(default_scores, best_scores)
+        plot_macro_f1_by_var_smoothing(results)
+
+
+    main()
+
+
+# 4_nb_testavimas.py
+def run_4_nb_testavimas():
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    from sklearn.impute import SimpleImputer
+    from sklearn.metrics import (ConfusionMatrixDisplay, accuracy_score, auc, balanced_accuracy_score,
+                                 classification_report, f1_score, precision_recall_curve, roc_curve)
+    from sklearn.naive_bayes import GaussianNB
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import RobustScaler, label_binarize
+
+
+    BEST_PARAMS = {
+        "nb__var_smoothing": 1e-9,
+        "nb__priors": None,
+    }
+
+
+    def build_pipeline():
+        return Pipeline([
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", RobustScaler()),
+            ("nb", GaussianNB()),
+        ])
+
+
+    def train_final_model(X_train, y_train):
+        model = build_pipeline().set_params(**BEST_PARAMS)
+        model.fit(X_train, y_train)
+        return model
+
+
+    def save_predictions(model, X_test, y_test, y_pred, probabilities):
+        predictions = pd.DataFrame({"tikroji": y_test, "prognoze": y_pred}, index=X_test.index)
+        for column, class_name in enumerate(model.classes_):
+            predictions[f"p_{class_name}"] = probabilities[:, column]
+        predictions.to_csv(REZ_DIR / "4_nb_prognozes.csv")
+
+
+    def overall_metrics(y_test, y_pred):
+        return pd.DataFrame({
+            "matas": ["tikslumas", "macro-F1", "balansuotas tikslumas"],
+            "reiksme": [
+                accuracy_score(y_test, y_pred),
+                f1_score(y_test, y_pred, average="macro"),
+                balanced_accuracy_score(y_test, y_pred),
+            ],
+        })
+
+
+    def compute_curves(y_test, probabilities, classes):
+        y_true = label_binarize(y_test, classes=classes)
+        roc, pr = {}, {}
+        for column, class_name in enumerate(classes):
+            fpr, tpr, _ = roc_curve(y_true[:, column], probabilities[:, column])
+            precision, recall, _ = precision_recall_curve(y_true[:, column], probabilities[:, column])
+            roc[class_name] = (fpr, tpr, auc(fpr, tpr))
+            pr[class_name] = (recall, precision, auc(recall, precision))
+        return roc, pr
+
+
+    def class_table(y_test, y_pred, roc, pr):
+        report = pd.DataFrame(classification_report(y_test, y_pred, output_dict=True)).T
+        table = report.loc[list(roc), ["precision", "recall", "f1-score", "support"]]
+        table.columns = ["preciziskumas", "jautrumas", "f1", "obj_kiekis"]
+        table["obj_kiekis"] = table["obj_kiekis"].astype(int)
+        table["roc_auc"] = [roc[class_name][2] for class_name in table.index]
+        table["pr_auc"] = [pr[class_name][2] for class_name in table.index]
+        return table
+
+
+    def draw_curves(ax, curves, title, xlabel, ylabel, diagonal):
+        for class_name, (x, y, area) in curves.items():
+            ax.plot(x, y, label=f"{class_name} (AUC = {area:.3f})".replace(".", ","))
+        if diagonal:
+            ax.plot([0, 1], [0, 1], linestyle="--", color="gray")
+        ax.set_title(title)
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        ax.legend(title="Klasė")
+        ax.grid(alpha=0.3)
+
+
+    def plot_roc_pr(roc, pr):
+        fig, (ax_roc, ax_pr) = plt.subplots(1, 2, figsize=(13, 6))
+        draw_curves(ax_roc, roc, "ROC kreivės", "Klaidingai teigiamų dalis (FPR)", "Jautrumas (TPR)", True)
+        draw_curves(ax_pr, pr, "PR kreivės", "Jautrumas (recall)", "Preciziškumas (precision)", False)
+        fig.suptitle("Gaussian Naive Bayes ROC ir PR kreivės testavimo imtyje (viena prieš likusias)")
+        fig.tight_layout()
+        fig.savefig(IMG_DIR / "4_nb_roc_pr.png", dpi=150)
+        plt.close(fig)
+
+
+    def plot_confusion_matrix(y_test, y_pred, classes):
+        fig, ax = plt.subplots(figsize=(7, 6))
+        ConfusionMatrixDisplay.from_predictions(y_test, y_pred, labels=classes, ax=ax,
+                                                colorbar=False, xticks_rotation=45)
+        ax.set_title("Gaussian Naive Bayes sumaišymo matrica testavimo imtyje")
+        ax.set_xlabel("Prognozuota klasė")
+        ax.set_ylabel("Tikroji klasė")
+        fig.tight_layout()
+        fig.savefig(IMG_DIR / "4_nb_sumaisymo_matrica.png", dpi=150)
+        plt.close(fig)
+
+
+    def main():
+        X_train, X_test, y_train, y_test = load_split()
+
+        print(f"Galutinio modelio parametrai: {BEST_PARAMS}")
+        model = train_final_model(X_train, y_train)
+
+        y_pred = model.predict(X_test)
+        probabilities = model.predict_proba(X_test)
+        save_predictions(model, X_test, y_test, y_pred, probabilities)
+
+        metrics = overall_metrics(y_test, y_pred)
+        metrics.to_csv(REZ_DIR / "4_nb_testas.csv", index=False)
+        print("Testavimo imtis:")
+        print(metrics.to_string(index=False))
+
+        roc, pr = compute_curves(y_test, probabilities, model.classes_)
+        table = class_table(y_test, y_pred, roc, pr)
+        table.to_csv(REZ_DIR / "4_nb_klasiu_rodikliai.csv", index_label="klase")
+        print("Klasiu rodikliai ir plotai po kreivemis:")
+        print(table.round(3).to_string())
+
+        plot_roc_pr(roc, pr)
+        plot_confusion_matrix(y_test, y_pred, model.classes_)
+
+
+    main()
+
+
 # 4_rf_parameters.py
 def run_4_rf_parameters():
     import matplotlib.pyplot as plt
@@ -799,7 +1050,7 @@ def run_4_rf_testavimas():
 
 
 # 5_palyginimas.py
-# (ieskomi ir 4_nb_cv.csv bei 4_nb_prognozes.csv; jei ju nera, NB praleidziamas)
+# (ieskomi 4_knn, 4_nb ir 4_rf rezultatai; jei kurio nors nera, jis praleidziamas)
 def run_5_palyginimas():
     import pandas as pd
     import matplotlib.pyplot as plt
@@ -811,7 +1062,11 @@ def run_5_palyginimas():
     )
 
 
-    METODAI = {"knn": "kNN", "nb": "NB", "rf": "RF"}
+    METODAI = {
+        "knn": "kNN",
+        "nb": "NB",
+        "rf": "RF",
+    }
 
 
     def load_results():
@@ -865,7 +1120,7 @@ def run_5_palyginimas():
 
 
     def confusion(test, classes):
-        fig, axes = plt.subplots(1, len(test), figsize=(4.5 * len(test) + 1, 5), squeeze=False)
+        fig, axes = plt.subplots(1, len(test), figsize=(4.5 * len(test) + 1, 6), squeeze=False)
         for ax, (metodas, df) in zip(axes[0], test.items()):
             ConfusionMatrixDisplay.from_predictions(
                 df["tikroji"], df["prognoze"], labels=classes, ax=ax, colorbar=False, xticks_rotation=45
@@ -892,6 +1147,13 @@ def run_5_palyginimas():
             df[f"{m}_p"] = d.filter(like="p_").max(axis=1).round(3)
         df = df[df["klaidingu_sk"] > 0].join(X).sort_values("klaidingu_sk", ascending=False)
         df.to_csv(REZ_DIR / "5_klaidos.csv")
+
+        all_methods_wrong = df[df["klaidingu_sk"] == len(metodai)].sort_index()
+        all_methods_wrong.to_csv(
+            REZ_DIR / "5_klaidos_visi_metodai.csv",
+            index_label=ID_COL,
+        )
+
         for m in metodai:
             print(f"{m} klaidu sk.: {wrong[m].sum()}")
         print(f"Visu metodu klaidingai klasifikuota: {(df['klaidingu_sk'] == len(metodai)).sum()}")
@@ -916,6 +1178,8 @@ SCRIPTS = {
     "padalijimas": run_padalijimas,
     "4_knn_find_parameters": run_4_knn_find_parameters,
     "4_knn_testavimas": run_4_knn_testavimas,
+    "4_nb_parameters": run_4_nb_parameters,
+    "4_nb_testavimas": run_4_nb_testavimas,
     "4_rf_parameters": run_4_rf_parameters,
     "4_rf_testavimas": run_4_rf_testavimas,
     "5_palyginimas": run_5_palyginimas,

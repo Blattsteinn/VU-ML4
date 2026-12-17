@@ -33,7 +33,7 @@ Galima nurodyti kelis argumentus, pvz. `python main.py 2 5_palyginimas`. Paleidu
 | Skyrius | Skriptai |
 | --- | --- |
 | `2` | `2_duomenys`, `apdorojimas`, `padalijimas` |
-| `4` | `4_knn_find_parameters`, `4_knn_testavimas`, `4_rf_parameters`, `4_rf_testavimas` |
+| `4` | `4_knn_find_parameters`, `4_knn_testavimas`, `4_nb_parameters`, `4_nb_testavimas`, `4_rf_parameters`, `4_rf_testavimas` |
 | `5` | `5_palyginimas` |
 
 Atskirus skriptus galima paleisti ir po vieną, pvz. `python 4_knn_testavimas.py`. `aibes_apdorojimas/apdorojimas.py` reikia leisti iš `aibes_apdorojimas/` aplanko, nes jis skaito ir rašo failus einamajame kataloge.
@@ -60,6 +60,6 @@ Skaitoma per `load_split()` ir `load_cv()`, todėl visi skriptai naudoja lygiai 
 
 ## Priklausomybės
 
-4 skyriaus skriptai skaito `csv/A24_clean.csv` ir `csv/padalijimas.csv`, todėl juos galima paleisti iš karto, nepaleidus 2 skyriaus. `4_knn_testavimas` ir `4_rf_testavimas` naudoja parametrus, kurie jau įrašyti kode (`BEST_PARAMS`), todėl parametrų paieškos paleisti nereikia.
+4 skyriaus skriptai skaito `csv/A24_clean.csv` ir `csv/padalijimas.csv`, todėl juos galima paleisti iš karto, nepaleidus 2 skyriaus. `4_knn_testavimas`, `4_nb_testavimas` ir `4_rf_testavimas` naudoja parametrus, kurie jau įrašyti kode (`BEST_PARAMS`), todėl parametrų paieškos paleisti nereikia.
 
-`5_palyginimas` skaito 4 skyriaus rezultatus iš `rezultatai/` (`4_<metodas>_cv.csv` ir `4_<metodas>_prognozes.csv`), todėl prieš jį reikia paleisti 4 skyrių (`python main.py 4 5`). Jei kurio nors metodo (pvz. NB) failų nėra, tas metodas praleidžiamas.
+`5_palyginimas` skaito 4 skyriaus rezultatus iš `rezultatai/` (`4_<metodas>_cv.csv` ir `4_<metodas>_prognozes.csv`), todėl prieš jį reikia paleisti 4 skyrių (`python main.py 4 5`). Lyginami trys metodai: kNN, NB ir RF. Jei kurio nors metodo failų nėra, tas metodas praleidžiamas.
