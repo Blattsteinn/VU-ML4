@@ -9,7 +9,11 @@ from sklearn.metrics import (
 
 from common import ID_COL, IMG_DIR, REZ_DIR, load_data
 
-METODAI = {"knn": "kNN", "nb": "NB", "rf": "RF"}
+METODAI = {
+    "knn": "kNN",
+    "nb": "NB",
+    "rf": "RF",
+}
 
 
 def load_results():
@@ -63,7 +67,7 @@ def boxplot(cv):
 
 
 def confusion(test, classes):
-    fig, axes = plt.subplots(1, len(test), figsize=(4.5 * len(test) + 1, 5), squeeze=False)
+    fig, axes = plt.subplots(1, len(test), figsize=(4.5 * len(test) + 1, 6), squeeze=False)
     for ax, (metodas, df) in zip(axes[0], test.items()):
         ConfusionMatrixDisplay.from_predictions(
             df["tikroji"], df["prognoze"], labels=classes, ax=ax, colorbar=False, xticks_rotation=45
@@ -90,6 +94,13 @@ def errors(test):
         df[f"{m}_p"] = d.filter(like="p_").max(axis=1).round(3)
     df = df[df["klaidingu_sk"] > 0].join(X).sort_values("klaidingu_sk", ascending=False)
     df.to_csv(REZ_DIR / "5_klaidos.csv")
+
+    all_methods_wrong = df[df["klaidingu_sk"] == len(metodai)].sort_index()
+    all_methods_wrong.to_csv(
+        REZ_DIR / "5_klaidos_visi_metodai.csv",
+        index_label=ID_COL,
+    )
+
     for m in metodai:
         print(f"{m} klaidu sk.: {wrong[m].sum()}")
     print(f"Visu metodu klaidingai klasifikuota: {(df['klaidingu_sk'] == len(metodai)).sum()}")
